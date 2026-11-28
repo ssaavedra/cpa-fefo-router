@@ -562,7 +562,7 @@ function policyText(p) {
 }
 function usageRows(u) {
   if (!u) return [];
-  const rows = [el("dt", {}, "Usage report"), el("dd", { class: u.error ? "err" : "" }, u.error ? "check failed: " + u.error : u.polled_at ? "checked " + when(u.polled_at) : "not checked yet")];
+  const rows = [el("dt", {}, "Usage report"), el("dd", { class: u.error ? "err" : "" }, u.error ? "check failed: " + u.error + (u.retry_at ? " · next check " + when(u.retry_at) : "") : u.polled_at ? "checked " + when(u.polled_at) : "not checked yet")];
   if (u.extra_usage_enabled != null) rows.push(el("dt", {}, "Paid extra usage"), el("dd", { class: u.extra_usage_enabled ? "err" : "" }, u.extra_usage_enabled ? "enabled (billed)" : "off"));
   for (const s of u.scoped || []) {
     const text = s.allowance ? `~${pct(s.estimated_remaining)} of its ${pct(s.allowance)} allowance left (checked ${pct(s.polled_remaining)}, ${usd(s.spent_since_usd)} since) · resets ${when(s.reset)}` : "";

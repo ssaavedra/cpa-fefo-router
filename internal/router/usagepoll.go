@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +24,47 @@ type usagePoll struct {
 	Error      string             `json:"error,omitempty"`
 	ErrorAt    time.Time          `json:"error_at,omitzero"`
 	NextAt     time.Time          `json:"-"`
+	// Limited counts consecutive rate-limited polls.
+	Limited int `json:"-"`
+}
+
+const (
+	maxRetryAfter  = 6 * time.Hour
+	maxLimitedWait = time.Hour
+)
+
+// usageStatusError is a non-200 answer other than 401/403. Headers holds
+// only the diagnostic ones, so it is safe to log.
+type usageStatusError struct {
+	Status     int
+	RetryAfter time.Duration
+	Headers    map[string]string
+}
+
+func (e *usageStatusError) Error() string { return fmt.Sprintf("usage endpoint answered %d", e.Status) }
+
+func (e *usageStatusError) rateLimited() bool {
+	return e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable
+}
+
+func newUsageStatusError(resp pluginapi.HTTPResponse, now time.Time) *usageStatusError {
+	e := &usageStatusError{Status: resp.StatusCode, Headers: map[string]string{}}
+	for k := range resp.Headers {
+		name := strings.ToLower(k)
+		if name == "retry-after" || name == "request-id" || strings.HasPrefix(name, "anthropic-ratelimit-") ||
+			strings.HasPrefix(name, "x-ratelimit-") || strings.HasPrefix(name, "ratelimit-") {
+			e.Headers[k] = resp.Headers.Get(k)
+		}
+	}
+	if v := resp.Headers.Get("Retry-After"); v != "" {
+		if secs, err := strconv.Atoi(v); err == nil {
+			e.RetryAfter = time.Duration(min(secs, 1<<20)) * time.Second
+		} else if at, err := http.ParseTime(v); err == nil {
+			e.RetryAfter = at.Sub(now)
+		}
+		e.RetryAfter = max(e.RetryAfter, 0)
+	}
+	return e
 }
 
 // pollUsage fetches the usage report of every Claude OAuth account that is
@@ -84,7 +126,7 @@ func (r *Router) fetchUsage(ctx context.Context, authIndex string) (quota.UsageR
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return quota.UsageReport{}, fmt.Errorf("usage endpoint rejected the access token (%d)", resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
-		return quota.UsageReport{}, fmt.Errorf("usage endpoint answered %d", resp.StatusCode)
+		return quota.UsageReport{}, newUsageStatusError(resp, r.now())
 	}
 	rep, err := quota.ParseClaudeUsage(resp.Body, r.now())
 	if err != nil {
@@ -104,8 +146,34 @@ func (r *Router) applyUsageLocked(id string, rep quota.UsageReport, err error) {
 			r.log("warn", "fefo-router usage poll failed; retrying next interval", map[string]any{"account": st.Info.display(), "error": err.Error()})
 		}
 		st.Usage.Error, st.Usage.ErrorAt = err.Error(), r.now()
+		var se *usageStatusError
+		if !errors.As(err, &se) || !se.rateLimited() {
+			st.Usage.Limited = 0
+			return
+		}
+		st.Usage.Limited++
+		wait := min(se.RetryAfter, maxRetryAfter)
+		if wait <= 0 {
+			wait = r.cfg.UsagePollInterval
+			for i := 0; i < st.Usage.Limited && wait < maxLimitedWait; i++ {
+				wait *= 2
+			}
+			wait = min(wait, max(maxLimitedWait, r.cfg.UsagePollInterval))
+		}
+		if next := r.now().Add(wait); next.After(st.Usage.NextAt) {
+			st.Usage.NextAt = next
+		}
+		if r.log != nil {
+			retryAfter := ""
+			if se.RetryAfter > 0 {
+				retryAfter = se.RetryAfter.String()
+			}
+			r.log("warn", "fefo-router usage endpoint rate limited", map[string]any{
+				"account": st.Info.display(), "status": se.Status, "retry_after": retryAfter, "headers": se.Headers})
+		}
 		return
 	}
+	st.Usage.Limited = 0
 	st.Usage.Report, st.Usage.SpendSince, st.Usage.Error, st.Usage.ErrorAt = rep, nil, "", time.Time{}
 	snap := rep.Snapshot()
 	if st.HasSnapshot {
@@ -120,6 +188,7 @@ type UsageView struct {
 	PolledAt          time.Time    `json:"polled_at,omitzero"`
 	Error             string       `json:"error,omitempty"`
 	ErrorAt           time.Time    `json:"error_at,omitzero"`
+	RetryAt           time.Time    `json:"retry_at,omitzero"`
 	ExtraUsageEnabled *bool        `json:"extra_usage_enabled,omitempty"`
 	SpendLimitReached bool         `json:"spend_limit_reached,omitempty"`
 	Scoped            []ScopedView `json:"scoped,omitempty"`
@@ -142,6 +211,9 @@ func (r *Router) usageViewLocked(st *accountState, capacityUSD float64, now time
 		return nil
 	}
 	v := &UsageView{Error: u.Error, ErrorAt: u.ErrorAt}
+	if u.Limited > 0 {
+		v.RetryAt = u.NextAt
+	}
 	if rep := u.Report; rep.HasReport {
 		v.PolledAt, v.SpendLimitReached = rep.ObservedAt, rep.SpendLimitReached
 		if rep.ExtraUsageHasState {

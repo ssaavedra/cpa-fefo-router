@@ -166,7 +166,7 @@ Unknown keys show up in the Settings tab with an **Assign** button that adds the
 
 ## Install
 
-Requirements: a plugin-capable CPA v8 build (not `_no-plugin`), tested with **v8.0.75**, Linux amd64 (Debian bookworm image `eceasy/cli-proxy-api`).
+Requirements: a plugin-capable CPA v8 build (not `_no-plugin`), tested with **v8.1.8**, Linux amd64 (Debian bookworm image `eceasy/cli-proxy-api`).
 
 ```sh
 VERSION=0.1.0 scripts/build-linux.sh      # docker build → dist/fefo-router.so (glibc 2.36, GOAMD64=v1)

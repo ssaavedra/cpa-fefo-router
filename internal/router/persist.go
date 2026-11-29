@@ -124,6 +124,8 @@ func (r *Router) loadState(path string) {
 }
 
 func (r *Router) saveState() {
+	r.saveMu.Lock()
+	defer r.saveMu.Unlock()
 	r.mu.Lock()
 	path := r.cfg.StateFile
 	if path == "" || !r.dirty {
@@ -142,6 +144,7 @@ func (r *Router) saveState() {
 	}
 	raw, err := json.Marshal(p)
 	r.dirty = false
+	r.unsavedRequests, r.unsavedUSD = 0, 0
 	r.mu.Unlock()
 	if err == nil {
 		err = writeAtomic(path, raw)

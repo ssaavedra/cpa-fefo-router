@@ -1,6 +1,7 @@
 package router
 
 import (
+	"cmp"
 	"net/url"
 	"sort"
 	"strings"
@@ -76,14 +77,19 @@ type ledgerCellKey struct {
 	key    ledgerKey
 }
 
+// since is the oldest data, imported or live. liveSince is the first request
+// the router saw itself: imports only fill hours before it, so nothing counts
+// twice. imported holds the unix hours an import already filled.
 type ledger struct {
-	hourly map[ledgerCellKey]*ledgerEntry
-	daily  map[ledgerCellKey]*ledgerEntry
-	since  time.Time
+	hourly    map[ledgerCellKey]*ledgerEntry
+	daily     map[ledgerCellKey]*ledgerEntry
+	since     time.Time
+	liveSince time.Time
+	imported  map[int64]bool
 }
 
 func newLedger() ledger {
-	return ledger{hourly: map[ledgerCellKey]*ledgerEntry{}, daily: map[ledgerCellKey]*ledgerEntry{}}
+	return ledger{hourly: map[ledgerCellKey]*ledgerEntry{}, daily: map[ledgerCellKey]*ledgerEntry{}, imported: map[int64]bool{}}
 }
 
 func accum[K comparable](m map[K]*ledgerEntry, k K, e *ledgerEntry) {
@@ -98,8 +104,26 @@ func accum[K comparable](m map[K]*ledgerEntry, k K, e *ledgerEntry) {
 func dayOf(t time.Time) int64 { return t.Unix() / 86400 }
 
 func (l *ledger) record(at time.Time, provider, model, account, client string, u pricing.Usage, q pricing.Quote) {
+	if l.add(at, provider, model, account, client, u, q) && l.liveSince.IsZero() {
+		l.liveSince = at
+	}
+}
+
+func entryOf(u pricing.Usage, q pricing.Quote) ledgerEntry {
+	e := ledgerEntry{
+		Requests: 1, Uncached: u.Uncached, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Output: u.Output,
+		CostInput: q.Parts.Input, CostCacheRead: q.Parts.CacheRead, CostCacheWrite: q.Parts.CacheWrite, CostOutput: q.Parts.Output,
+		Savings: q.Savings, WritePremium: q.WritePremium,
+	}
+	if q.Match == pricing.Unknown {
+		e.UnpricedRequests, e.UnpricedTokens = 1, e.tokens()
+	}
+	return e
+}
+
+func (l *ledger) add(at time.Time, provider, model, account, client string, u pricing.Usage, q pricing.Quote) bool {
 	if u == (pricing.Usage{}) {
-		return
+		return false
 	}
 	k := ledgerKey{
 		Provider: strings.ToLower(strings.TrimSpace(provider)),
@@ -109,18 +133,12 @@ func (l *ledger) record(at time.Time, provider, model, account, client string, u
 	if k.Model == "" {
 		k.Model = "(unknown)"
 	}
-	e := ledgerEntry{
-		Requests: 1, Uncached: u.Uncached, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Output: u.Output,
-		CostInput: q.Parts.Input, CostCacheRead: q.Parts.CacheRead, CostCacheWrite: q.Parts.CacheWrite, CostOutput: q.Parts.Output,
-		Savings: q.Savings, WritePremium: q.WritePremium,
-	}
-	if q.Match == pricing.Unknown {
-		e.UnpricedRequests, e.UnpricedTokens = 1, e.tokens()
-	}
+	e := entryOf(u, q)
 	accum(l.hourly, ledgerCellKey{period: hourOf(at), key: k}, &e)
 	if l.since.IsZero() || at.Before(l.since) {
 		l.since = at
 	}
+	return true
 }
 
 // Hours past ledgerHourly fold into UTC days: totals survive while the hourly
@@ -141,12 +159,19 @@ func (l *ledger) prune(now time.Time) {
 			delete(l.daily, ck)
 		}
 	}
+	for h := range l.imported {
+		if h/24 < cutDay {
+			delete(l.imported, h)
+		}
+	}
 }
 
 type ledgerState struct {
-	Since  time.Time    `json:"since,omitzero"`
-	Hourly []ledgerCell `json:"hourly,omitempty"`
-	Daily  []ledgerCell `json:"daily,omitempty"`
+	Since         time.Time    `json:"since,omitzero"`
+	LiveSince     time.Time    `json:"live_since,omitzero"`
+	ImportedHours []int64      `json:"imported_hours,omitempty"`
+	Hourly        []ledgerCell `json:"hourly,omitempty"`
+	Daily         []ledgerCell `json:"daily,omitempty"`
 }
 
 func (l *ledger) state() *ledgerState {
@@ -160,7 +185,11 @@ func (l *ledger) state() *ledgerState {
 		}
 		return out
 	}
-	return &ledgerState{Since: l.since, Hourly: cells(l.hourly), Daily: cells(l.daily)}
+	hours := make([]int64, 0, len(l.imported))
+	for h := range l.imported {
+		hours = append(hours, h)
+	}
+	return &ledgerState{Since: l.since, LiveSince: l.liveSince, ImportedHours: hours, Hourly: cells(l.hourly), Daily: cells(l.daily)}
 }
 
 func (l *ledger) load(s *ledgerState) {
@@ -174,8 +203,16 @@ func (l *ledger) load(s *ledgerState) {
 	}
 	put(l.hourly, s.Hourly)
 	put(l.daily, s.Daily)
-	if !s.Since.IsZero() && (l.since.IsZero() || s.Since.Before(l.since)) {
-		l.since = s.Since
+	earliest := func(cur *time.Time, t time.Time) {
+		if !t.IsZero() && (cur.IsZero() || t.Before(*cur)) {
+			*cur = t
+		}
+	}
+	earliest(&l.since, s.Since)
+	// State saved before imports existed recorded only live traffic.
+	earliest(&l.liveSince, cmp.Or(s.LiveSince, s.Since))
+	for _, h := range s.ImportedHours {
+		l.imported[h] = true
 	}
 }
 
@@ -256,14 +293,16 @@ type UsageReport struct {
 	Until      time.Time `json:"until"`
 	TimeZone   string    `json:"time_zone"`
 	// RecordingSince is when the ledger saw its first request: nothing earlier is known.
-	RecordingSince time.Time    `json:"recording_since,omitzero"`
-	Totals         UsageTotals  `json:"totals"`
-	Series         []UsagePoint `json:"series"`
-	Models         []UsageRow   `json:"models"`
-	Providers      []UsageRow   `json:"providers"`
-	Accounts       []UsageRow   `json:"accounts"`
-	Clients        []UsageRow   `json:"clients"`
-	Options        UsageOptions `json:"options"`
+	RecordingSince time.Time `json:"recording_since,omitzero"`
+	// LiveSince is the router's first live request; anything earlier was imported.
+	LiveSince time.Time    `json:"live_since,omitzero"`
+	Totals    UsageTotals  `json:"totals"`
+	Series    []UsagePoint `json:"series"`
+	Models    []UsageRow   `json:"models"`
+	Providers []UsageRow   `json:"providers"`
+	Accounts  []UsageRow   `json:"accounts"`
+	Clients   []UsageRow   `json:"clients"`
+	Options   UsageOptions `json:"options"`
 	// PriceSource tells where the rates came from ("models.dev", "embedded").
 	PriceSource string `json:"price_source,omitempty"`
 }
@@ -314,7 +353,7 @@ func (r *Router) Usage(q UsageQuery) UsageReport {
 	}
 	// Every list is non-nil so the page gets [] and never null.
 	rep := UsageReport{
-		Now: now, Days: q.Days, TimeZone: "UTC", RecordingSince: r.ledger.since, PriceSource: r.prices.Source,
+		Now: now, Days: q.Days, TimeZone: "UTC", RecordingSince: r.ledger.since, LiveSince: r.ledger.liveSince, PriceSource: r.prices.Source,
 		Series: []UsagePoint{}, Models: []UsageRow{}, Providers: []UsageRow{}, Accounts: []UsageRow{}, Clients: []UsageRow{},
 		Options: UsageOptions{Providers: []string{}, Models: []UsageChoice{}, Accounts: []UsageChoice{}, Clients: []UsageChoice{}},
 	}

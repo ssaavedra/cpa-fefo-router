@@ -84,7 +84,21 @@ type Router struct {
 	refreshMu   sync.Mutex
 	refreshStop chan struct{}
 	refreshDone chan struct{}
+
+	saveMu sync.Mutex
+	// saveKick asks the saver for an early save once enough usage is unsaved.
+	saveKick        chan struct{}
+	unsavedRequests int
+	unsavedUSD      float64
 }
+
+const (
+	saveEvery = time.Minute
+	// An early save follows this much unsaved usage, at most every saveGap.
+	saveSoonRequests = 50
+	saveSoonUSD      = 1.0
+	saveGap          = 10 * time.Second
+)
 
 // Option customizes a Router.
 type Option func(*Router)
@@ -130,6 +144,7 @@ func New(opts ...Option) *Router {
 		metrics:   newMetrics(),
 		prices:    embeddedPrices,
 		ledger:    newLedger(),
+		saveKick:  make(chan struct{}, 1),
 
 		unknownScopes: map[string]time.Time{},
 	}
@@ -202,6 +217,11 @@ func (r *Router) ObserveUsage(rec pluginapi.UsageRecord) {
 	b := r.bucketLocked(authID, at)
 	if !rec.Failed {
 		r.ledger.record(at, rec.Provider, model, authID, client, usage, cost)
+		r.unsavedRequests++
+		r.unsavedUSD += cost.High
+		if r.unsavedRequests >= saveSoonRequests || r.unsavedUSD >= saveSoonUSD {
+			r.kickSaveLocked()
+		}
 		addTo(&b.Requests, client, 1)
 		if tokens > 0 {
 			addTo(&b.Tokens, client, tokens)
@@ -496,6 +516,9 @@ func (r *Router) StartRefresher() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go func() { <-stop; cancel() }()
+		saved := make(chan struct{})
+		go func() { defer close(saved); r.saveLoop(stop) }()
+		defer func() { <-saved }()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -522,6 +545,34 @@ func (r *Router) StopRefresher() {
 		<-done
 	}
 	r.saveState()
+}
+
+func (r *Router) kickSaveLocked() {
+	select {
+	case r.saveKick <- struct{}{}:
+	default:
+	}
+}
+
+// saveLoop saves every saveEvery, apart from Refresh, whose host calls can
+// stall, and early when ObserveUsage kicks it.
+func (r *Router) saveLoop(stop <-chan struct{}) {
+	ticker := time.NewTicker(saveEvery)
+	defer ticker.Stop()
+	var last time.Time
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+		case <-r.saveKick:
+			if time.Since(last) < saveGap {
+				continue
+			}
+		}
+		r.saveState()
+		last = time.Now()
+	}
 }
 
 func (r *Router) refreshing() bool {

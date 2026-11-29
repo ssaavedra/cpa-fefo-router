@@ -1329,9 +1329,13 @@ function renderUsage() {
   if (!data) return;
   renderUsageFilters(data);
   const t = data.totals, hourly = data.resolution === "hour";
-  $("usageSince").textContent = data.recording_since
-    ? `Recording since ${new Date(data.recording_since).toLocaleString()}; earlier traffic was not kept by model or token type.`
-    : "Nothing recorded yet: the history starts with the first request served after this version loaded.";
+  const since = data.recording_since && new Date(data.recording_since).toLocaleString();
+  const live = data.live_since && data.live_since !== data.recording_since && new Date(data.live_since).toLocaleString();
+  $("usageSince").textContent = !since
+    ? "Nothing recorded yet: the history starts with the first request served after this version loaded."
+    : live
+      ? `History since ${since}: imported from CPA-Manager-Plus before ${live}, recorded live after.`
+      : `Recording since ${since}; earlier traffic was not kept by model or token type.`;
   const body = $("usageBody");
   if (!t.requests) {
     body.replaceChildren(el("div", { class: "card" }, anyFilter() ? "No requests match these filters in this window." : "No requests recorded in this window."));

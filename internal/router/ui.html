@@ -104,6 +104,48 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .sw.dot { border-radius: 50%; border: 0; } .sw.dot.ok { background: var(--ok); } .sw.dot.hold { background: var(--bad); }
 .limit { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
 .dirty { display: none; } .dirty.on { display: inline-block; }
+:root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s-other: #9aa3b2; }
+:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s-other: #6b7585; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel); color: var(--muted); padding: 4px 11px; cursor: pointer; font: inherit; font-size: 13px; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--chip); color: var(--fg); font-weight: 600; }
+.ubar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 14px; }
+.pick { position: relative; } .pick > summary { list-style: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; background: var(--panel); color: var(--fg); font-size: 13px; }
+.pick[open] > summary { border-color: var(--accent); }
+.pick > summary::-webkit-details-marker { display: none; }
+.pick .pop { position: absolute; z-index: 3; top: 100%; left: 0; margin-top: 4px; min-width: 240px; max-height: 320px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+.pick .pop label { display: flex; gap: 8px; align-items: center; padding: 3px 6px; margin: 0; font-size: 13px; color: var(--fg); cursor: pointer; border-radius: 4px; }
+.pick .pop label:hover { background: var(--chip); }
+.pick .pop .n { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hero { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ugrid { display: grid; gap: 22px; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); margin-bottom: 20px; }
+.metrics { display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 6px 0 20px; }
+.metric .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric .l { color: var(--muted); font-size: 12px; }
+.metric .h { color: var(--muted); font-size: 11.5px; }
+.share { display: flex; height: 8px; gap: 2px; margin: 6px 0 8px; }
+.share > i { display: block; min-width: 3px; border-radius: 2px; }
+.sharekey { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12px; }
+.sharekey .sw { margin-right: 5px; }
+.sharekey b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.uchart { width: 100%; height: auto; display: block; }
+.uchart text { font: 10.5px system-ui, sans-serif; fill: var(--muted); }
+.uchart .grid { stroke: var(--line); stroke-width: 1; }
+.uchart rect.m { stroke: var(--panel); stroke-width: 1.5; }
+.uchart rect.hit { fill: transparent; }
+.uchart rect.hit:hover { fill: color-mix(in srgb, var(--fg) 7%, transparent); }
+.uleg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 6px; }
+.uleg .sw { margin-right: 5px; border: 0; }
+.uleg button { background: none; border: 0; font: inherit; color: var(--fg); cursor: pointer; padding: 0; }
+.rowbar { height: 3px; border-radius: 2px; margin-top: 4px; max-width: 190px; }
+td button.lnk { background: none; border: 0; padding: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+td button.lnk:hover { color: var(--accent); text-decoration: underline; }
+.cachebox { display: grid; gap: 4px; font-size: 13px; }
+.cachebox .r { display: flex; justify-content: space-between; gap: 12px; } .cachebox .r span:first-child { color: var(--muted); }
+.cachebox .r.t { border-top: 1px solid var(--line); padding-top: 4px; font-weight: 600; } .cachebox .r.t span:first-child { color: var(--fg); }
+.good { color: var(--ok); }
+@media (max-width: 800px) { .ugrid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { main { padding: 10px; } .row > div { min-width: 100%; } }
 </style>
 </head>
@@ -113,6 +155,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   <nav id="tabs">
     <button data-tab="overview" class="on">Overview</button>
     <button data-tab="traffic">Traffic</button>
+    <button data-tab="usage">Usage</button>
     <button data-tab="overrides">Overrides</button>
     <button data-tab="config">Settings</button>
   </nav>
@@ -147,6 +190,18 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
     <p class="sub">Where each client's next request would go, best first. A session stays on its account while that account keeps its place in the list.</p>
     <div class="legend" id="roleLegend"></div>
     <div class="grid" id="clients"></div>
+  </section>
+
+  <section id="usage">
+    <p class="sub">What the proxy served, from the requests it recorded: tokens and the API-equivalent dollars each would cost at the models' public prices (the same dollars the quota figures use). Days are UTC; the one-day view is hourly. <span id="usageSince"></span></p>
+    <div class="ubar">
+      <div class="seg" id="uDays" role="group" aria-label="Period"></div>
+      <div class="seg" id="uMetric" role="group" aria-label="Metric"></div>
+      <span id="uFilters" class="ubar" style="margin:0"></span>
+      <button class="sec small" id="uClear" hidden>Clear filters</button>
+    </div>
+    <div class="err" id="usageErr"></div>
+    <div id="usageBody"></div>
   </section>
 
   <section id="traffic">
@@ -525,6 +580,7 @@ for (const b of document.querySelectorAll("#tabs button")) {
     for (const x of document.querySelectorAll("#tabs button")) x.classList.toggle("on", x === b);
     for (const s of document.querySelectorAll("main section")) s.classList.toggle("on", s.id === b.dataset.tab);
     try { sessionStorage.setItem("fefo-router:tab", b.dataset.tab); } catch {}
+    if (b.dataset.tab === "usage") loadUsage();
   };
 }
 
@@ -1110,6 +1166,272 @@ function renderBackups() {
   }
 }
 
+// The Usage tab always shows dollars or tokens, whatever the header's units say.
+const USAGE_STORE = "fefo-router:usage";
+const FILTER_DIMS = [["provider", "Provider"], ["model", "Model"], ["account", "Account"], ["client", "Client"]];
+const usageState = {
+  days: 30, metric: "cost", by: "model", data: null, seq: 0, openPick: "", filterSig: "",
+  filters: { provider: new Set(), model: new Set(), account: new Set(), client: new Set() },
+};
+try {
+  const p = JSON.parse(localStorage.getItem(USAGE_STORE) || "{}");
+  if ([1, 7, 30, 90].includes(p.days)) usageState.days = p.days;
+  if (p.metric === "tokens") usageState.metric = "tokens";
+} catch {}
+function saveUsagePrefs() { try { localStorage.setItem(USAGE_STORE, JSON.stringify({ days: usageState.days, metric: usageState.metric })); } catch {} }
+const usageOn = () => $("usage").classList.contains("on");
+const isCost = () => usageState.metric === "cost";
+const fmtMetric = (cost, tokens) => (isCost() ? usd(cost) : tok(tokens));
+// hitRate: cache reads over all input; writes count as misses.
+function hitRate(t) { const input = t.uncached_tokens + t.cache_read_tokens + t.cache_write_tokens; return input > 0 ? t.cache_read_tokens / input : null; }
+const anyFilter = () => FILTER_DIMS.some(([d]) => usageState.filters[d].size);
+const hitText = (t) => (hitRate(t) == null ? "–" : pctFine(hitRate(t)));
+function usageQuery() {
+  const q = new URLSearchParams({ days: String(usageState.days) });
+  for (const [d] of FILTER_DIMS) for (const v of usageState.filters[d]) q.append(d, v);
+  return q.toString();
+}
+async function loadUsage() {
+  if (!key) return;
+  const seq = ++usageState.seq;
+  try {
+    const d = await api("/usage?" + usageQuery());
+    if (seq !== usageState.seq) return;
+    usageState.data = d; $("usageErr").textContent = "";
+    renderUsage();
+  } catch (e) { if (e.message !== "unauthorized") $("usageErr").textContent = "Could not load usage: " + e.message; }
+}
+// Model colours follow the model's place among all models of the window
+// (biggest first, filters ignored), so a filter never repaints the others.
+const MODEL_SLOTS = 6;
+function modelColor(m) {
+  const i = (usageState.data?.options.models || []).findIndex((x) => x.key === m);
+  return i >= 0 && i < MODEL_SLOTS ? `var(--s${i + 1})` : "var(--s-other)";
+}
+function inkOf(pct) { return `color-mix(in srgb, var(--fg) ${pct}%, var(--panel))`; }
+const TYPE_INK = { uncached: inkOf(60), read: inkOf(30), write: inkOf(75), output: inkOf(100) };
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function periodLabel(iso, hourly, long) {
+  const d = new Date(iso);
+  if (hourly) return d.toLocaleString([], long ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString([], { timeZone: "UTC", month: "short", day: "numeric", ...(long ? { weekday: "short" } : {}) });
+}
+
+function usageSwitches() {
+  const mk = (box, items, cur, set) => box.replaceChildren(...items.map(([v, label]) => el("button", { class: v === cur ? "on" : "", onclick: () => set(v) }, label)));
+  mk($("uDays"), [[1, "1d"], [7, "7d"], [30, "30d"], [90, "90d"]], usageState.days, (v) => { usageState.days = v; saveUsagePrefs(); usageSwitches(); loadUsage(); });
+  mk($("uMetric"), [["cost", "API $"], ["tokens", "Tokens"]], usageState.metric, (v) => { usageState.metric = v; saveUsagePrefs(); usageSwitches(); renderUsage(); });
+}
+usageSwitches();
+$("uClear").onclick = () => { for (const [d] of FILTER_DIMS) usageState.filters[d].clear(); loadUsage(); };
+
+function toggleFilter(dim, key) {
+  const f = usageState.filters[dim];
+  f.has(key) ? f.delete(key) : f.add(key);
+  loadUsage();
+}
+function renderUsageFilters(data) {
+  const choices = { provider: data.options.providers.map((p) => ({ key: p, name: p })), model: data.options.models, account: data.options.accounts, client: data.options.clients };
+  const sig = JSON.stringify([choices, FILTER_DIMS.map(([d]) => [...usageState.filters[d]]), usageState.openPick, isCost()]);
+  $("uClear").hidden = !anyFilter();
+  if (sig === usageState.filterSig) return;
+  usageState.filterSig = sig;
+  const boxes = [];
+  for (const [dim, label] of FILTER_DIMS) {
+    const sel = usageState.filters[dim];
+    // A selected choice that has no traffic in this window stays listed so it can be cleared.
+    const list = [...choices[dim]];
+    for (const k of sel) if (!list.some((c) => c.key === k)) list.push({ key: k, name: k });
+    if (list.length < 2 && !sel.size) continue;
+    const names = list.filter((c) => sel.has(c.key)).map((c) => c.name);
+    const summary = sel.size === 0 ? `All ${label.toLowerCase()}s` : sel.size === 1 ? `${label}: ${names[0]}` : `${label}: ${sel.size} selected`;
+    const box = el("details", { class: "pick", open: usageState.openPick === dim },
+      el("summary", {}, summary),
+      el("div", { class: "pop" }, list.map((c) => el("label", {},
+        el("input", { type: "checkbox", checked: sel.has(c.key), onchange: () => toggleFilter(dim, c.key) }),
+        dim === "model" && modelColor(c.key) !== "var(--s-other)" ? el("span", { class: "sw", style: `background:${modelColor(c.key)}` }) : null,
+        c.name,
+        dim === "model" ? el("span", { class: "n" }, fmtMetric(c.cost_usd, c.tokens)) : null))));
+    box.addEventListener("toggle", () => { if (box.open) usageState.openPick = dim; else if (usageState.openPick === dim) usageState.openPick = ""; });
+    boxes.push(box);
+  }
+  $("uFilters").replaceChildren(...boxes);
+}
+
+const topModels = (data) => data.options.models.slice(0, MODEL_SLOTS).map((m) => m.key);
+function usageChart(data) {
+  const hourly = data.resolution === "hour";
+  const top = topModels(data);
+  const val = (s) => (isCost() ? s.cost_usd : s.tokens);
+  const cols = data.series.map((p) => {
+    const parts = [];
+    let rest = 0;
+    for (const [m, s] of Object.entries(p.by_model || {})) {
+      if (top.includes(m)) parts.push({ m, v: val(s) }); else rest += val(s);
+    }
+    parts.sort((a, b) => top.indexOf(a.m) - top.indexOf(b.m));
+    if (rest > 0) parts.push({ m: "", v: rest });
+    return { p, parts, total: parts.reduce((a, x) => a + x.v, 0) };
+  });
+  const W = 960, H = 250, L = 50, R = 6, T = 8, B = 24, w = W - L - R, h = H - T - B;
+  const max = niceMax(Math.max(...cols.map((c) => c.total), 0));
+  const Y = (v) => T + h - (v / max) * h;
+  const band = w / Math.max(cols.length, 1), bw = Math.max(2, Math.min(band * 0.72, 30));
+  const fmt = (v) => (isCost() ? usd(v) : tok(v));
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "uchart", role: "img", "aria-label": `${hourly ? "Hourly" : "Daily"} ${isCost() ? "cost" : "processed tokens"}` });
+  for (let i = 0; i <= 4; i++) {
+    const v = (max * i) / 4;
+    s.append(svg("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: "grid" }), svg("text", { x: L - 6, y: Y(v) + 3.5, "text-anchor": "end" }, fmt(v)));
+  }
+  const every = Math.max(1, Math.ceil(cols.length / 8));
+  cols.forEach((c, i) => {
+    const x = L + band * i + (band - bw) / 2;
+    let y = T + h;
+    for (const part of c.parts) {
+      const ph = (part.v / max) * h;
+      if (ph <= 0) continue;
+      y -= ph;
+      s.append(svg("rect", { x: x.toFixed(1), y: y.toFixed(1), width: bw.toFixed(1), height: Math.max(ph, 0.5).toFixed(1), rx: 1.5, class: "m", fill: part.m ? modelColor(part.m) : "var(--s-other)" }));
+    }
+    if (i % every === 0 || i === cols.length - 1 && (cols.length - 1) % every > every / 2) s.append(svg("text", { x: (x + bw / 2).toFixed(1), y: H - 7, "text-anchor": "middle" }, periodLabel(c.p.start, hourly, false)));
+    const tip = [periodLabel(c.p.start, hourly, true), `${usd(c.p.cost_usd)} · ${tok(c.p.total_tokens)} tokens · ${c.p.requests} request${c.p.requests === 1 ? "" : "s"}`]
+      .concat(Object.entries(c.p.by_model || {}).sort((a, b) => val(b[1]) - val(a[1])).map(([m, x]) => `${m}: ${fmt(val(x))}`));
+    s.append(svg("rect", { x: (L + band * i).toFixed(1), y: T, width: band.toFixed(1), height: h, class: "hit" }, svg("title", {}, tip.join("\n"))));
+  });
+  return s;
+}
+function usageLegend(data) {
+  const top = topModels(data);
+  const used = new Set(data.models.map((m) => m.key));
+  const items = top.filter((m) => used.has(m)).map((m) => el("span", {}, el("span", { class: "sw", style: `background:${modelColor(m)}` }), m));
+  if (data.models.some((m) => !top.includes(m.key))) items.push(el("span", {}, el("span", { class: "sw", style: "background:var(--s-other)" }), "Other models"));
+  return el("div", { class: "uleg" }, items);
+}
+function shareBar(label, segs, fmt, aside) {
+  const vis = segs.filter((x) => x.value > 0), total = vis.reduce((a, x) => a + x.value, 0);
+  if (total <= 0) return null;
+  return el("div", {},
+    el("div", { style: "display:flex;justify-content:space-between;gap:10px" }, el("strong", {}, label), aside || null),
+    el("div", { class: "share", role: "img", "aria-label": label + ": " + vis.map((x) => `${x.label} ${fmt(x.value)}`).join(", ") },
+      vis.map((x) => el("i", { style: `flex:${x.value} 1 0;background:${x.color}`, title: `${x.label} · ${fmt(x.value)} · ${pctFine(x.value / total)}` }))),
+    el("div", { class: "sharekey" }, vis.map((x) => el("span", {}, el("span", { class: "sw", style: `background:${x.color}` }), x.label + " ", el("b", {}, fmt(x.value))))));
+}
+function metric(label, value, hint) {
+  return el("div", { class: "metric" }, el("div", { class: "v" }, value), el("div", { class: "l" }, label), hint ? el("div", { class: "h" }, hint) : null);
+}
+
+function renderUsage() {
+  const data = usageState.data;
+  if (!data) return;
+  renderUsageFilters(data);
+  const t = data.totals, hourly = data.resolution === "hour";
+  $("usageSince").textContent = data.recording_since
+    ? `Recording since ${new Date(data.recording_since).toLocaleString()}; earlier traffic was not kept by model or token type.`
+    : "Nothing recorded yet: the history starts with the first request served after this version loaded.";
+  const body = $("usageBody");
+  if (!t.requests) {
+    body.replaceChildren(el("div", { class: "card" }, anyFilter() ? "No requests match these filters in this window." : "No requests recorded in this window."));
+    return;
+  }
+  const net = t.cache_savings_usd - t.cache_write_premium_usd;
+
+  const left = el("div", { style: "display:flex;flex-direction:column;gap:14px;min-width:0" },
+    el("div", {},
+      el("div", { class: "hero" }, fmtMetric(t.cost_usd, t.total_tokens)),
+      el("div", { class: "meta" }, `${t.requests.toLocaleString("en-US")} request${t.requests === 1 ? "" : "s"}`, isCost() ? " · API estimate" : ` · ${usd(t.cost_usd)} API estimate`),
+      t.unpriced_requests > 0 ? el("div", { class: "meta warn-text", style: "color:var(--warn)" }, `Includes an estimate for ${t.unpriced_requests.toLocaleString("en-US")} request${t.unpriced_requests === 1 ? "" : "s"} on models missing from the price table (the family's high end).`) : null),
+    data.providers.map((p) => el("div", {},
+      el("div", { style: "display:flex;justify-content:space-between;gap:10px;align-items:center" },
+        el("span", { style: "display:flex;gap:6px;align-items:center" }, providerIcon(p.key), p.name),
+        el("strong", {}, fmtMetric(p.cost_usd, p.total_tokens))),
+      el("div", { class: "meta" }, isCost() ? `${pctFine(p.cost_share)} of cost · ${tok(p.total_tokens)} tokens` : `${pctFine(p.token_share)} of tokens · ${usd(p.cost_usd)}`))));
+  const right = el("div", { style: "min-width:0" },
+    el("strong", {}, `${hourly ? "Hourly" : "Daily"} ${isCost() ? "cost" : "processed tokens"}`),
+    usageChart(data), usageLegend(data));
+
+  const metrics = el("div", { class: "metrics" },
+    metric("Processed tokens", tok(t.total_tokens)),
+    metric("Cache reads", tok(t.cache_read_tokens)),
+    metric("Cache writes", tok(t.cache_write_tokens)),
+    metric("Uncached input", tok(t.uncached_tokens)),
+    metric("Output", tok(t.output_tokens)),
+    metric("Cache hit rate", hitText(t), "reads ÷ all input; writes count as misses"),
+    metric("Cache savings", usd(t.cache_savings_usd), t.cache_write_premium_usd > 0 ? `before a ${usd(t.cache_write_premium_usd)} write premium` : "cache reads vs. uncached input"),
+    metric("Per 1M tokens", t.total_tokens > 0 ? usd(t.cost_usd / t.total_tokens * 1e6) : "–", "effective API price"));
+
+  const without = t.cost_usd + net;
+  const cache = el("div", {},
+    el("strong", {}, "What caching did"),
+    el("div", { class: "cachebox", style: "margin-top:8px" },
+      el("div", { class: "r" }, el("span", {}, "Without caching"), el("span", {}, usd(without))),
+      el("div", { class: "r" }, el("span", {}, "Cache reads saved"), el("span", { class: "good" }, "−" + usd(t.cache_savings_usd))),
+      el("div", { class: "r" }, el("span", {}, "Cache writes cost extra"), el("span", {}, "+" + usd(t.cache_write_premium_usd))),
+      el("div", { class: "r t" }, el("span", {}, "Actual cost"), el("span", {}, usd(t.cost_usd))),
+      el("div", { class: "meta" }, without > 0 ? `Caching ${net >= 0 ? "saved" : "cost"} ${usd(Math.abs(net))} (${pctFine(Math.abs(net) / without)}) against sending every input token uncached. Models missing from the price table are left out.` : "")));
+  const types = el("div", { style: "display:grid;gap:22px 48px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:20px" },
+    shareBar("Tokens by type", [
+      { label: "Input", value: t.uncached_tokens, color: TYPE_INK.uncached }, { label: "Cache read", value: t.cache_read_tokens, color: TYPE_INK.read },
+      { label: "Cache write", value: t.cache_write_tokens, color: TYPE_INK.write }, { label: "Output", value: t.output_tokens, color: TYPE_INK.output }], tok),
+    shareBar("Cost by type", [
+      { label: "Input", value: t.cost_input_usd, color: TYPE_INK.uncached }, { label: "Cache read", value: t.cost_cache_read_usd, color: TYPE_INK.read },
+      { label: "Cache write", value: t.cost_cache_write_usd, color: TYPE_INK.write }, { label: "Output", value: t.cost_output_usd, color: TYPE_INK.output }], usd),
+    cache);
+
+  body.replaceChildren(
+    el("div", { class: "ugrid" }, left, right),
+    el("h2", { style: "margin-top:4px" }, "Totals"), metrics, types,
+    usageBreakdown(data));
+}
+
+function usageBreakdown(data) {
+  const hourly = data.resolution === "hour";
+  const views = [["model", "Model"], ["account", "Account"], ["client", "Client"], ["time", hourly ? "Hour" : "Day"]];
+  if (!views.some(([v]) => v === usageState.by)) usageState.by = "model";
+  const switcher = el("div", { class: "seg", role: "group", "aria-label": "Breakdown" },
+    views.map(([v, l]) => el("button", { class: v === usageState.by ? "on" : "", onclick: () => { usageState.by = v; renderUsage(); } }, l)));
+  const head = (cols) => el("tr", {}, cols.map(([l, num]) => el("th", { class: num ? "num" : "" }, l)));
+  let table;
+  if (usageState.by === "time") {
+    const rows = data.series.slice().reverse();
+    table = el("table", {}, head([[hourly ? "Hour" : "Day"], ["Cost", 1], ["Tokens", 1], ["Requests", 1], ["Cache hit", 1], ["Cache savings", 1]]),
+      rows.map((p) => el("tr", {},
+        el("td", {}, periodLabel(p.start, hourly, true)),
+        el("td", { class: "num" }, p.requests ? usd(p.cost_usd) : "–"), el("td", { class: "num" }, p.requests ? tok(p.total_tokens) : "–"),
+        el("td", { class: "num" }, p.requests ? p.requests.toLocaleString("en-US") : "–"),
+        el("td", { class: "num" }, hitText(p)), el("td", { class: "num" }, p.requests ? usd(p.cache_savings_usd) : "–"))));
+  } else {
+    const dim = usageState.by;
+    const rows = data[dim + "s"].slice();
+    if (!isCost()) rows.sort((a, b) => b.total_tokens - a.total_tokens);
+    const peak = Math.max(...rows.map((r) => (isCost() ? r.cost_usd : r.total_tokens)), 0);
+    table = el("table", {}, head([["#"], [FILTER_DIMS.find(([d]) => d === dim)[1]], ["Cost", 1], ["Share", 1], ["Tokens", 1], ["Cache hit", 1], ["Cache savings", 1], ["Requests", 1]]),
+      rows.map((r, i) => {
+        const v = isCost() ? r.cost_usd : r.total_tokens;
+        const on = usageState.filters[dim].has(r.key);
+        return el("tr", {},
+          el("td", { class: "meta" }, i + 1),
+          el("td", {},
+            el("button", { class: "lnk", title: on ? "Remove this filter" : "Show only this " + dim, onclick: () => toggleFilter(dim, r.key) },
+              dim === "model" || dim === "account" ? [providerIcon(r.provider), " "] : null, r.name, on ? " ✓" : ""),
+            v > 0 && peak > 0 ? el("div", { class: "rowbar", style: `width:max(6px,${(v / peak) * 100}%);background:${dim === "model" ? modelColor(r.key) : "var(--accent)"}` }) : null),
+          el("td", { class: "num" }, usd(r.cost_usd) + (r.unpriced_requests ? " ~" : "")),
+          el("td", { class: "num" }, pctFine(isCost() ? r.cost_share : r.token_share)),
+          el("td", { class: "num" }, tok(r.total_tokens)),
+          el("td", { class: "num" }, hitText(r)),
+          el("td", { class: "num" }, usd(r.cache_savings_usd)),
+          el("td", { class: "num" }, r.requests.toLocaleString("en-US")));
+      }));
+  }
+  return el("div", {},
+    el("h2", {}, "Breakdown ", switcher),
+    el("p", { class: "sub" }, "~ marks a cost that includes an estimate for models missing from the price table. Click a name to filter on it."),
+    el("div", { class: "scroll" }, table));
+}
+
 // --- loop -----------------------------------------------------------------
 async function refresh(withConfig) {
   if (!key) return showLogin();
@@ -1122,6 +1444,7 @@ async function refresh(withConfig) {
     renderOverview(); renderTraffic(); renderOverrides();
     if (withConfig || !draft) renderConfig(true); else runLiveHooks();
     if (draft) renderUnknown();
+    if (usageOn()) loadUsage();
   } catch (e) { if (e.message !== "unauthorized") toast("Refresh failed: " + e.message, true); }
 }
 function schedule() { clearInterval(timer); if ($("auto").checked) timer = setInterval(() => refresh(false), 5000); }

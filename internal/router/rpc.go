@@ -19,6 +19,7 @@ const (
 
 	pathStatus   = "/fefo/status"
 	pathMetrics  = "/fefo/metrics"
+	pathUsage    = "/fefo/usage"
 	pathOverride = "/fefo/override"
 	pathConfig   = "/fefo/config"
 
@@ -158,6 +159,7 @@ func (h *Handler) dispatch(method string, request []byte) ([]byte, error) {
 			Routes: []pluginapi.ManagementRoute{
 				{Method: http.MethodGet, Path: pathStatus, Description: "FEFO router status: accounts, spare, client plans, traffic, recent decisions. ?format=text for a table, ?units=usd|tokens|pct_relative|pct_absolute for its units."},
 				{Method: http.MethodGet, Path: pathMetrics, Description: "Prometheus metrics."},
+				{Method: http.MethodGet, Path: pathUsage, Description: "Usage history: tokens and API-equivalent cost by model, token type (cache reads and writes apart), account and client. ?days=1|7|30|90, filters provider=, model=, account=, client= (repeat or comma-separate)."},
 				{Method: http.MethodPost, Path: pathOverride, Description: `Temporary override: {"client":"c","policy":"any","for":"2h"}, {"spare_factor":2,"for":"1h"} or {"client":"c","clear":true}.`},
 				{Method: http.MethodGet, Path: pathConfig, Description: "Effective routing config, config.yaml section and runtime config."},
 				{Method: http.MethodPost, Path: pathConfig, Description: `Set runtime config: {"config":{...}}, {"yaml":"..."}, {"assign_key":{"scope":"…","client":"c"}}, {"revert":true}; config.yaml: {"promote":{"config_yaml":"…"}}, {"restore":{"at":"…","config_yaml":"…"}}, {"adopt":{"section":{…},"drop_overlay":true}}.`},
@@ -262,6 +264,12 @@ func (h *Handler) management(req pluginapi.ManagementRequest) pluginapi.Manageme
 		body, err := json.MarshalIndent(st, "", "  ")
 		if err != nil {
 			return errJSON(500, "encode status: "+err.Error())
+		}
+		return pluginapi.ManagementResponse{StatusCode: 200, Headers: jsonH, Body: body}
+	case strings.HasSuffix(path, pathUsage):
+		body, err := json.Marshal(h.Router.Usage(ParseUsageQuery(req.Query)))
+		if err != nil {
+			return errJSON(500, "encode usage: "+err.Error())
 		}
 		return pluginapi.ManagementResponse{StatusCode: 200, Headers: jsonH, Body: body}
 	case strings.HasSuffix(path, pathMetrics):

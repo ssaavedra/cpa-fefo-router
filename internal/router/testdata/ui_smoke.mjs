@@ -103,6 +103,7 @@ function makeDocument() {
     byId,
     getElementById: (id) => byId.get(id) ?? null,
     createElement: (tag) => new Element(tag),
+    createElementNS: (_ns, tag) => new Element(tag),
     querySelectorAll(sel) {
       if (sel === "#tabs button") return tabs;
       if (sel === "main section") return sections;
@@ -156,12 +157,13 @@ async function run(name, fixture, unit) {
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     prompt: () => null, confirm: () => false,
     addEventListener() {}, removeEventListener() {},
-    atob, btoa, TextEncoder, TextDecoder, structuredClone, URL,
+    atob, btoa, TextEncoder, TextDecoder, structuredClone, URL, URLSearchParams,
     fetch: async (url, opts = {}) => {
       if ((opts.method || "GET") !== "GET") return respond(405, { error: "ui_smoke: unexpected " + opts.method + " " + url });
       const p = String(url).split("?")[0];
       if (p === API + "/status") return respond(200, fixture.status);
       if (p === API + "/config") return respond(200, fixture.config);
+      if (p === API + "/usage") return respond(200, fixture.usage);
       return respond(404, { error: "ui_smoke: no fixture for " + url });
     },
   };
@@ -201,6 +203,23 @@ async function run(name, fixture, unit) {
     for (const s of steps) {
       try { call(s); } catch (e) { problems.push(`${s} threw:\n${fmt(e)}`); }
     }
+    try {
+      await call("loadUsage()");
+      const usageSteps = [
+        "renderUsage()",
+        `for (const m of ["tokens", "cost"]) { usageState.metric = m; renderUsage(); }`,
+        `for (const by of ["account", "client", "time", "model"]) { usageState.by = by; renderUsage(); }`,
+        `usageState.metric = "cost"; for (const days of [1, 7, 90, 30]) { usageState.days = days; usageSwitches(); }`,
+        `for (const [dim, k] of [["model", usageState.data.options.models[0]?.key], ["provider", "claude"], ["client", "nobody"]]) if (k) usageState.filters[dim].add(k); renderUsage();`,
+        `for (const [d] of FILTER_DIMS) usageState.filters[d].clear(); renderUsage();`,
+        `$("uClear").onclick();`,
+      ];
+      for (const s of usageSteps) {
+        try { call(s); } catch (e) { problems.push(`${s} threw:\n${fmt(e)}`); }
+      }
+      await tick();
+      if (!call("usageState.data !== null")) problems.push("the Usage tab did not load /usage");
+    } catch (e) { problems.push("loadUsage() threw:\n" + fmt(e)); }
     try { await call("refresh(true)"); } catch (e) { problems.push("refresh(true) threw:\n" + fmt(e)); }
     await tick();
     if (toast.textContent && !problems.includes(`page reported: ${toast.textContent}`)) problems.push(`page reported: ${toast.textContent}`);

@@ -30,6 +30,7 @@ type persisted struct {
 	ConfigBackups []configBackup `json:"config_backups,omitempty"`
 	// Prices is the last models.dev sync.
 	Prices *pricing.Table `json:"prices,omitempty"`
+	Ledger *ledgerState   `json:"ledger,omitempty"`
 	// MonotonicDelta marks state recorded after weekly readings stopped
 	// flapping into the delta. Older learned capacities counted every flap
 	// and are discarded on load.
@@ -114,6 +115,7 @@ func (r *Router) loadState(path string) {
 	if r.overlay == "" && p.Overlay != "" {
 		r.overlay, r.overlayAt, r.overlayNote = p.Overlay, p.OverlayAt, p.OverlayNote
 	}
+	r.ledger.load(p.Ledger)
 	if p.Prices != nil && p.Prices.SyncedAt.After(r.synced.SyncedAt) {
 		r.synced = *p.Prices
 		r.rebuildPricesLocked()
@@ -132,7 +134,7 @@ func (r *Router) saveState() {
 		Version: stateVersion, SavedAt: r.now(), ObserveStart: r.observeStart, MonotonicDelta: true,
 		Accounts: r.accounts, Hours: r.hours, Scopes: r.scopes, Overrides: r.overrides,
 		Overlay: r.overlay, OverlayAt: r.overlayAt, OverlayNote: r.overlayNote,
-		ConfigBackups: r.configBackups,
+		ConfigBackups: r.configBackups, Ledger: r.ledger.state(),
 	}
 	if len(r.synced.Models) > 0 {
 		synced := r.synced

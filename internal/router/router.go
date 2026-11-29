@@ -73,6 +73,7 @@ type Router struct {
 	bindings       map[string]binding
 	decisions      []Decision
 	metrics        metrics
+	ledger         ledger
 	dirty          bool
 	hostSyncAt     time.Time
 	hostReady      bool // a host auth list with IDs was applied
@@ -128,6 +129,7 @@ func New(opts ...Option) *Router {
 		bindings:  map[string]binding{},
 		metrics:   newMetrics(),
 		prices:    embeddedPrices,
+		ledger:    newLedger(),
 
 		unknownScopes: map[string]time.Time{},
 	}
@@ -199,6 +201,7 @@ func (r *Router) ObserveUsage(rec pluginapi.UsageRecord) {
 	r.foldLocked(authID, at)
 	b := r.bucketLocked(authID, at)
 	if !rec.Failed {
+		r.ledger.record(at, rec.Provider, model, authID, client, usage, cost)
 		addTo(&b.Requests, client, 1)
 		if tokens > 0 {
 			addTo(&b.Tokens, client, tokens)
@@ -385,6 +388,7 @@ func (r *Router) pruneLocked(now time.Time) {
 			}
 		}
 	}
+	r.ledger.prune(now)
 	for k, b := range r.bindings {
 		if now.After(b.Expires) {
 			delete(r.bindings, k)

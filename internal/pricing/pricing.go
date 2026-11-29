@@ -79,11 +79,41 @@ type Quote struct {
 	Low, High float64
 	Match     Match
 	Family    string
+	// Parts splits High by token type.
+	Parts Parts
+	// Savings is what the cache reads saved against uncached input, and
+	// WritePremium what the cache writes cost beyond uncached input. Both are
+	// zero for an unknown model, whose rates are only a range.
+	Savings, WritePremium float64
+}
+
+type Parts struct {
+	Input, CacheRead, CacheWrite, Output float64
+}
+
+func (r Rates) parts(u Usage) Parts {
+	return Parts{
+		Input:      float64(u.Uncached) * r.Input / 1e6,
+		CacheRead:  float64(u.CacheRead) * r.CacheRead / 1e6,
+		CacheWrite: float64(u.CacheWrite) * r.CacheWrite / 1e6,
+		Output:     float64(u.Output) * r.Output / 1e6,
+	}
 }
 
 func (r Rates) usd(u Usage) float64 {
 	return (float64(u.Uncached)*r.Input + float64(u.Output)*r.Output +
 		float64(u.CacheRead)*r.CacheRead + float64(u.CacheWrite)*r.CacheWrite) / 1e6
+}
+
+// OpenAI bills no cache writes, so a zero cache-write rate means no premium.
+func (r Rates) cacheEffect(u Usage) (savings, writePremium float64) {
+	if r.CacheRead > 0 {
+		savings = float64(u.CacheRead) * (r.Input - r.CacheRead) / 1e6
+	}
+	if r.CacheWrite > 0 {
+		writePremium = float64(u.CacheWrite) * (r.CacheWrite - r.Input) / 1e6
+	}
+	return savings, writePremium
 }
 
 // Cost prices u at the given model's rates. A model that does not resolve is
@@ -92,12 +122,14 @@ func (t Table) Cost(model string, u Usage) Quote {
 	id := normID(model)
 	p, m := t.Resolve(id)
 	if m != Unknown {
-		usd := p.ratesAt(u.InputTotal()).usd(u)
-		return Quote{Low: usd, High: usd, Match: m, Family: p.familyOr(stripSuffixes(id))}
+		r := p.ratesAt(u.InputTotal())
+		usd := r.usd(u)
+		sv, wp := r.cacheEffect(u)
+		return Quote{Low: usd, High: usd, Match: m, Family: p.familyOr(stripSuffixes(id)), Parts: r.parts(u), Savings: sv, WritePremium: wp}
 	}
 	fam, members := t.pool(id)
 	lo, hi := spread(members, u.InputTotal())
-	return Quote{Low: lo.usd(u), High: hi.usd(u), Match: Unknown, Family: fam}
+	return Quote{Low: lo.usd(u), High: hi.usd(u), Match: Unknown, Family: fam, Parts: hi.parts(u)}
 }
 
 var (

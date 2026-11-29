@@ -30,6 +30,7 @@ func uiFixture(t *testing.T, h *harness) map[string]json.RawMessage {
 	return map[string]json.RawMessage{
 		"status": get(pathStatus, url.Values{"decisions": {"200"}}),
 		"config": get(pathConfig, nil),
+		"usage":  get(pathUsage, url.Values{"days": {"30"}}),
 	}
 }
 
@@ -122,6 +123,24 @@ func uiScenarios(t *testing.T) map[string]*harness {
 	fab.pickModel("connect", "s2", fable)
 	out["fable"] = fab
 
+	// More models than the chart has colours for.
+	usage := newHarness(t, "")
+	models := []string{opus, "claude-haiku-4-5", fable, "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-haiku-5-5", "claude-nova-9"}
+	for day := 0; day < 12; day++ {
+		for i, m := range models {
+			if (day+i)%3 == 0 {
+				continue
+			}
+			usage.use([]string{"pni", "connect", "ssdev"}[i%3], []string{acctD, acctI, acctP}[(day+i)%3], m, pluginapi.UsageDetail{
+				InputTokens: int64(1000 * (i + 1)), OutputTokens: int64(300 * (day + 1)),
+				CacheReadTokens: int64(40_000 * (i + 1)), CacheCreationTokens: int64(5_000 * (day%4 + 1)),
+			}, 0.1, usage.now.Add(72*time.Hour))
+		}
+		usage.advance(24 * time.Hour)
+	}
+	usage.r.ObserveUsage(pluginapi.UsageRecord{Provider: "codex", AuthID: "codex-x.json", APIKey: keys["bot"], Model: "gpt-5", Detail: pluginapi.UsageDetail{InputTokens: 50_000, CachedTokens: 30_000, OutputTokens: 2_000}})
+	out["usage"] = usage
+
 	return out
 }
 
@@ -166,6 +185,10 @@ func requireScenarios(t *testing.T, hs map[string]*harness) {
 	}
 	if v := hs["lending"].r.ConfigView(); v.Source != "runtime" || len(v.Backups) == 0 {
 		t.Fatalf("lending: config source %s, %d backups", v.Source, len(v.Backups))
+	}
+
+	if u := hs["usage"].r.Usage(UsageQuery{Days: 30}); len(u.Models) < 8 || len(u.Providers) != 2 || u.Totals.CacheWriteTokens == 0 || u.Totals.UnpricedRequests == 0 || len(u.Series) != 30 {
+		t.Fatalf("usage: %d models, %d providers, totals %+v", len(u.Models), len(u.Providers), u.Totals)
 	}
 
 	scoped := false

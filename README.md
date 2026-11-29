@@ -115,6 +115,7 @@ Other models on the same account are not affected. Excluded accounts are dropped
 | --- | --- |
 | CPA management panel → plugin menu → **FEFO Router** (`/v0/resource/plugins/fefo-router/ui`) | Overview: a weekly outlook per provider, bucket lending limits, accounts (windows, resets, expected use, spare, why), each client's live plan, traffic matrix (client → account → role), recent decisions with full ranking and exclusions, overrides, and a settings editor with charts for `lend_reserve` and `lend_limits`. Uses the panel's stored management key, or asks for it. |
 | `GET /v0/management/fefo/status` (`?format=text`, `?units=usd\|tokens\|pct_relative\|pct_absolute`, `?decisions=N`) | The same data as JSON (dollars and tokens) or a plain-text table in the chosen units. The UI has the same choice. |
+| `GET /v0/management/fefo/usage` (`?days=1\|7\|30\|90`, filters `provider=`, `model=`, `account=`, `client=`, repeated or comma-separated) | Usage history behind the UI's Usage tab: requests, tokens by type (uncached input, cache read, cache write, output) and API-equivalent cost by model, account and client, per hour (1d) or UTC day, with cache savings and write premium. Recorded per request from the first one served after upgrading: hourly for 72 h, daily for 100 days, in the state file. |
 | `GET /v0/management/fefo/metrics` | Prometheus, below. |
 | CPA log | One line per decision: `fefo selected client=laptop claude → me@work.example [own] bucket work, weekly 63% left, resets Thu 10:00Z`, plus pacing lines. |
 

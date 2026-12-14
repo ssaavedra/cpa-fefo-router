@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,23 @@ func (e *usageStatusError) Error() string { return fmt.Sprintf("usage endpoint a
 
 func (e *usageStatusError) rateLimited() bool {
 	return e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable
+}
+
+// headerString renders the diagnostic headers as sorted name=value pairs.
+func (e *usageStatusError) headerString() string {
+	if len(e.Headers) == 0 {
+		return "none"
+	}
+	names := make([]string, 0, len(e.Headers))
+	for k := range e.Headers {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	parts := make([]string, len(names))
+	for i, k := range names {
+		parts[i] = fmt.Sprintf("%s=%q", k, e.Headers[k])
+	}
+	return strings.Join(parts, " ")
 }
 
 func newUsageStatusError(resp pluginapi.HTTPResponse, now time.Time) *usageStatusError {
@@ -168,7 +186,11 @@ func (r *Router) applyUsageLocked(id string, rep quota.UsageReport, err error) {
 			if se.RetryAfter > 0 {
 				retryAfter = se.RetryAfter.String()
 			}
-			r.log("warn", "fefo-router usage endpoint rate limited", map[string]any{
+			// The host prints only the message line, so the diagnostics go
+			// there too; the fields stay for hosts that render them.
+			msg := fmt.Sprintf("fefo-router usage endpoint rate limited: account=%s status=%d retry_after=%q headers=%s",
+				st.Info.display(), se.Status, retryAfter, se.headerString())
+			r.log("warn", msg, map[string]any{
 				"account": st.Info.display(), "status": se.Status, "retry_after": retryAfter, "headers": se.Headers})
 		}
 		return

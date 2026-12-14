@@ -109,11 +109,12 @@ func TestRateLimitLogCarriesOnlyTheDiagnosticHeaders(t *testing.T) {
 		"Cf-Ray":                                {"abc"},
 	}
 	var got []map[string]any
-	var raw []string
+	var raw, msgs []string
 	h.r.log = func(level, msg string, fields map[string]any) {
 		b, _ := json.Marshal(fields)
 		raw = append(raw, level+" "+msg+" "+string(b))
 		if _, ok := fields["status"]; ok {
+			msgs = append(msgs, msg)
 			if level != "warn" {
 				t.Errorf("rate limit logged at %s", level)
 			}
@@ -139,6 +140,13 @@ func TestRateLimitLogCarriesOnlyTheDiagnosticHeaders(t *testing.T) {
 	}
 	if fmt.Sprint(f["status"]) != "429" || f["retry_after"] != "1m0s" || f["account"] != "d@example.com" {
 		t.Fatalf("fields %v", f)
+	}
+	// The host prints only the message, so it must carry the diagnostics.
+	for _, part := range []string{`account=d@example.com`, `status=429`, `retry_after="1m0s"`,
+		`Retry-After="60"`, `Request-Id="req_123"`, `Anthropic-Ratelimit-Unified-5h-Status="rejected"`} {
+		if !strings.Contains(msgs[0], part) {
+			t.Errorf("message %q lacks %s", msgs[0], part)
+		}
 	}
 	all := strings.Join(raw, "\n")
 	for _, secret := range []string{token("d"), "hunter2", "org-1"} {

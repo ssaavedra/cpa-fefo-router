@@ -15,6 +15,7 @@
   --accent: #6b9cff; --ok: #4cc38a; --warn: #e3b34b; --bad: #ff7070; --chip: #232a35; --bar: #2a313c;
 }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
 header h1 { font-size: 16px; margin: 0 8px 0 0; }
@@ -147,6 +148,8 @@ td button.lnk:hover { color: var(--accent); text-decoration: underline; }
 .good { color: var(--ok); }
 @media (max-width: 800px) { .ugrid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { main { padding: 10px; } .row > div { min-width: 100%; } }
+/* Phones in landscape: too short for a sticky header that wraps. */
+@media (max-height: 500px) { header { position: static; gap: 6px 12px; padding: 8px 12px; } nav { display: flex; overflow-x: auto; white-space: nowrap; } header .meta { flex: 1 1 200px; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 </style>
 </head>
 <body>
@@ -1443,7 +1446,7 @@ async function refresh(withConfig) {
     status = await api("/status?decisions=200");
     if (withConfig || !cfgView) cfgView = await api("/config");
     const src = String(status.config_source || "").startsWith("runtime") ? "runtime settings" : "config.yaml";
-    $("meta").textContent = `${status.plugin} ${status.version} · ${status.mode === "active" ? "routing" : "observing only"} · settings from ${src} · safety margin ${status.spare_factor}× · history ${status.history} · ${status.session_bindings} pinned session${status.session_bindings === 1 ? "" : "s"} · updated ${new Date().toLocaleTimeString()}`;
+    $("meta").textContent = $("meta").title = `${status.plugin} ${status.version} · ${status.mode === "active" ? "routing" : "observing only"} · settings from ${src} · safety margin ${status.spare_factor}× · history ${status.history} · ${status.session_bindings} pinned session${status.session_bindings === 1 ? "" : "s"} · updated ${new Date().toLocaleTimeString()}`;
     $("units").value = units();
     renderOverview(); renderTraffic(); renderOverrides();
     if (withConfig || !draft) renderConfig(true); else runLiveHooks();

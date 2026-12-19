@@ -1,6 +1,4 @@
-# Tagged release: build against the CPA pinned in go.mod and against the latest
-# CPA, and attach both .so files to the release. The hub's autodeploy picks the
-# one built for the CPA it runs (scripts/hub-autodeploy.sh).
+# Tagged release: build against the latest CPA and attach the .so to the release.
 name: release
 
 on:
@@ -12,23 +10,16 @@ on:
         description: Existing release tag to (re)build, e.g. v0.1.0
         required: true
       cpa_version:
-        description: CPA version ('latest', 'go.mod' or e.g. v8.1.2); empty builds both go.mod and latest
-        default: ''
+        description: CPA version ('latest' or e.g. v8.1.2)
+        default: latest
 
 permissions:
   contents: write
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      # One at a time: both jobs create/upload to the same release, and when
-      # go.mod already pins the latest CPA they upload the same file name.
-      max-parallel: 1
-      matrix:
-        cpa: ${{ fromJSON(inputs.cpa_version && format('["{0}"]', inputs.cpa_version) || '["go.mod","latest"]') }}
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ inputs.tag || github.ref_name }}
       release_tag: ${{ inputs.tag || github.ref_name }}
-      cpa_version: ${{ matrix.cpa }}
+      cpa_version: ${{ inputs.cpa_version || 'latest' }}

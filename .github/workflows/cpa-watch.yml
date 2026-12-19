@@ -1,10 +1,11 @@
-# Weekly: when a new CPA version is out, build every release published in the
-# last 30 days against it and attach the extra .so to that release.
+# Daily: when a new CPA version is out, build the latest release and every
+# release published in the last 30 days against it and attach the extra .so to
+# that release.
 name: cpa-watch
 
 on:
   schedule:
-    - cron: '17 6 * * 1'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,8 +34,8 @@ jobs:
           echo "cpa_version=$cpa" >> "$GITHUB_OUTPUT"
           since=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
           tags=()
-          for tag in $(gh release list --exclude-drafts --limit 100 --json tagName,publishedAt \
-                         --jq ".[] | select(.publishedAt >= \"$since\") | .tagName"); do
+          for tag in $(gh release list --exclude-drafts --limit 100 --json tagName,publishedAt,isLatest \
+                         --jq ".[] | select(.isLatest or .publishedAt >= \"$since\") | .tagName"); do
             if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q -- "-cpa-$cpa-"; then
               echo "$tag: already built against CPA $cpa"
             else

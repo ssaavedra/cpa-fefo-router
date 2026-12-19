@@ -237,8 +237,27 @@ go test -race ./...
 ### CI and releases
 
 - `ci` runs tests and builds the `.so` on every push to `main` and every PR, against the CPA version pinned in `go.mod` and against the latest CPA.
-- `release` runs on a `v*` tag: it tests and builds against the **latest** CPA v8 release and attaches `fefo-router-<tag>-cpa-<cpa>-linux-amd64.so` (plus `.sha256`) to the GitHub release, creating it if needed. It can also be run by hand for an existing tag and a chosen CPA version.
-- `cpa-watch` runs weekly (Monday 06:17 UTC). When a CPA version is out that a release published in the last 30 days has no build for, it builds that tag against it and adds the `.so` to the same release. Pick the file whose `cpa-` part matches your CPA.
+- `release` runs on a `v*` tag: it tests and builds against the CPA pinned in `go.mod` and against the **latest** CPA v8 release, and attaches `fefo-router-<tag>-cpa-<cpa>-linux-amd64.so` (plus `.sha256`) for each to the GitHub release, creating it if needed. It can also be run by hand for an existing tag and a chosen CPA version.
+- `cpa-watch` runs daily (06:17 UTC). When a CPA version is out that the latest release, or a release published in the last 30 days, has no build for, it builds that tag against it and adds the `.so` to the same release. Pick the file whose `cpa-` part matches your CPA.
+
+### Deploying releases (hub autodeploy)
+
+A push to `main` only tests and builds; nothing is published. **Pushing a `v*` tag is what ships**: `release` publishes the build, and a host running [`scripts/hub-autodeploy.sh`](scripts/hub-autodeploy.sh) from cron picks it up within 15 minutes.
+
+```sh
+git tag -a v0.2.1 -m v0.2.1 && git push origin v0.2.1
+```
+
+The script (busybox `sh`, needs only Docker, curl and sha256sum) follows the latest release. It takes the asset built for the CPA version the running CPA reports (so the CPA image can track `latest`), checks its sha256, backs up the `.so` and `state.json` to `backups/<ts>/`, swaps the `.so`, restarts CPA and waits for `/fefo/status` to report `<tag>+cpa.<cpa>`. If that never happens it restores the old `.so`, restarts again and won't retry that release and CPA pair. A release without a build for the host's CPA is skipped until one appears (`cpa-watch` adds it within a day, or run `release` by hand with that CPA version). When CPA is upgraded under a release build, the same release's build for the new CPA replaces it once it exists.
+
+Install on the host (`run-parts` skips file names with dots):
+
+```sh
+scp scripts/hub-autodeploy.sh root@host:/etc/periodic/15min/fefo-router-autodeploy
+ssh root@host 'chmod 755 /etc/periodic/15min/fefo-router-autodeploy && /etc/periodic/15min/fefo-router-autodeploy --dry-run'
+```
+
+The first run records the current release as deployed and doesn't deploy anything, so a newer hand-built `.so` isn't downgraded. State lives in `/root/cliproxyapi/autodeploy/` (`log`, `deployed`, `failed`). `touch …/autodeploy/disabled` pauses it. A hand deploy stays until the next tag is published.
 
 `internal/router/router_test.go` encodes the routing rules as scenarios (bucket order, spare-first, no lending without history or when home clients need it, pinned sessions, policies and overrides, wait/429, pacing, runtime config, persistence). `usd_test.go`, `poll_test.go` and `fable_test.go` cover dollar accounting, capacity learning, price sync, the usage poller (including that the token never leaks) and Fable protection.
 

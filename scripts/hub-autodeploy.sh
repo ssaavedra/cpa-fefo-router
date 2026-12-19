@@ -4,21 +4,24 @@
 # /etc/periodic/15min/fefo-router-autodeploy (run-parts skips names with dots).
 #
 # Each run:
-#   1. Reads the latest release tag (from the /releases/latest redirect, no API).
-#   2. Does nothing if that tag is the one it last deployed or last failed on.
-#      On the very first run it only records the tag (no deploy), so a host
-#      running a newer hand-built .so is not downgraded.
-#   3. Picks the asset built for the CPA version the container runs (its image
-#      tag). No matching asset: logs and waits (cpa-watch or a manual release
-#      run can add it).
+#   1. Reads the latest release tag (from the /releases/latest redirect, no API)
+#      and the CPA version the running CPA reports (X-Cpa-Version), so the
+#      CPA image can track :latest.
+#   2. Does nothing if that tag + CPA pair is the one it last deployed or last
+#      failed on. On the very first run it only records the pair (no deploy),
+#      so a host running a newer hand-built .so is not downgraded. After a CPA
+#      upgrade the pair changes and the same release's build for the new CPA
+#      is deployed once it exists.
+#   3. Picks the asset built for that CPA version. No matching asset: logs
+#      once and waits (cpa-watch or a manual release run can add it).
 #   4. Downloads it, checks the sha256, backs up the current .so and
 #      state.json, swaps the .so in, restarts CPA, and waits until
 #      /v0/management/fefo/status reports the new version. If it does not,
-#      it puts the old .so back, restarts again and records the tag as failed.
+#      it puts the old .so back, restarts again and records the pair as failed.
 #
 # CPA=v8.1.27 overrides the CPA version (testing).
 # Pause: touch $DIR/disabled. Dry run: hub-autodeploy.sh --dry-run.
-# Retry a failed tag: rm $DIR/failed-tag. Hand deploys are untouched until the
+# Retry a failed deploy: rm $DIR/failed. A hand-deployed .so stays until the
 # next release is published.
 set -eu
 
@@ -47,36 +50,51 @@ log() {
 exec 9>"$DIR/lock"
 flock -n 9 || exit 0
 
+status() {
+	printf 'header = "Authorization: Bearer %s"\n' "$(cat "$KEY")" |
+		curl -fsS -m 5 -K - "$@" "$STATUS_URL" 2>/dev/null
+}
 # Plugin version reported by the running CPA, or empty.
 running_version() {
-	printf 'header = "Authorization: Bearer %s"\n' "$(cat "$KEY")" |
-		curl -fsS -m 5 -K - "$STATUS_URL" 2>/dev/null |
-		sed -n 's/^  "version": "\(.*\)",$/\1/p' | head -n 1
+	status | sed -n 's/^  "version": "\(.*\)",$/\1/p' | head -n 1
+}
+# CPA version of the running CPA, or empty.
+cpa_version() {
+	status -D - -o /dev/null | tr -d '\r' |
+		sed -n 's/^[Xx]-[Cc][Pp][Aa]-[Vv]ersion: *//p' | head -n 1
 }
 
 tag=$(curl -fsSI -m 20 "https://github.com/$REPO/releases/latest" |
 	tr -d '\r' | sed -n 's|^[Ll]ocation: .*/releases/tag/\(.*\)$|\1|p')
 [ -n "$tag" ] || { log "cannot read latest release tag"; exit 1; }
 
-deployed=$(cat "$DIR/deployed-tag" 2>/dev/null || true)
-if [ -z "$deployed" ]; then
-	if [ -n "$dry" ]; then
-		echo "first run would record $tag as deployed without deploying (running $(running_version))"
-		exit 0
-	fi
-	echo "$tag" >"$DIR/deployed-tag"
-	log "first run: recorded $tag as deployed, no deploy (running $(running_version))"
-	exit 0
-fi
-[ "$tag" = "$deployed" ] && { [ -z "$dry" ] || echo "up to date: $tag"; exit 0; }
-[ "$tag" = "$(cat "$DIR/failed-tag" 2>/dev/null || true)" ] && { [ -z "$dry" ] || echo "$tag failed before; rm $DIR/failed-tag to retry"; exit 0; }
-
-image=$(docker inspect --format '{{.Config.Image}}' "$CONTAINER")
-cpa=${CPA:-${image##*:}}
+cpa=${CPA:-$(cpa_version)}
 case $cpa in
 v[0-9]*.[0-9]*.[0-9]*) ;;
-*) log "container image $image is not pinned to a CPA version; not deploying $tag"; exit 1 ;;
+*) log "cannot read the running CPA version (got '$cpa'); is CPA up?"; exit 1 ;;
 esac
+pair="$tag $cpa"
+
+deployed=$(cat "$DIR/deployed" 2>/dev/null || true)
+if [ -z "$deployed" ]; then
+	if [ -n "$dry" ]; then
+		echo "first run would record '$pair' as deployed without deploying (running $(running_version))"
+		exit 0
+	fi
+	echo "$pair" >"$DIR/deployed"
+	log "first run: recorded '$pair' as deployed, no deploy (running $(running_version))"
+	exit 0
+fi
+[ "$pair" = "$deployed" ] && { [ -z "$dry" ] || echo "up to date: $pair"; exit 0; }
+# Same release, new CPA: redeploy only over a release build of that tag, never
+# over a hand build (it may be newer than the release).
+if [ "$tag" = "${deployed%% *}" ]; then
+	case $(running_version) in
+	"$tag+cpa."*) ;;
+	*) [ -z "$dry" ] || echo "CPA changed to $cpa but a hand build runs; leaving it until the next release"; exit 0 ;;
+	esac
+fi
+[ "$pair" = "$(cat "$DIR/failed" 2>/dev/null || true)" ] && { [ -z "$dry" ] || echo "'$pair' failed before; rm $DIR/failed to retry"; exit 0; }
 
 name="fefo-router-$tag-cpa-$cpa-linux-amd64.so"
 want="$tag+cpa.${cpa#v}"
@@ -126,7 +144,7 @@ while [ $i -lt "$WAIT" ]; do
 done
 
 if [ "$got" = "$want" ]; then
-	echo "$tag" >"$DIR/deployed-tag"
+	echo "$pair" >"$DIR/deployed"
 	rm -f "$DIR/missing"
 	log "deployed $tag: status reports $got"
 	exit 0
@@ -136,7 +154,7 @@ log "deploy of $tag failed: status reports '${got:-nothing}', want $want; rollin
 install -m 644 "$backup/$(basename "$PLUGIN")" "$PLUGIN.new"
 mv -f "$PLUGIN.new" "$PLUGIN"
 docker restart "$CONTAINER" >/dev/null
-echo "$tag" >"$DIR/failed-tag"
+echo "$pair" >"$DIR/failed"
 sleep 15
 log "rolled back to $was: status reports '$(running_version)'"
 exit 1

@@ -130,6 +130,15 @@
     },
     "family": "claude-opus"
    },
+   "claude-opus-5-6": {
+    "cost": {
+     "cache_read": 0.2,
+     "cache_write": 5,
+     "input": 4,
+     "output": 20
+    },
+    "family": "claude-opus"
+   },
    "claude-sonnet-4-6": {
     "cost": {
      "cache_read": 0.3,
@@ -149,6 +158,15 @@
     "family": "claude-sonnet"
    },
    "claude-sonnet-5-5": {
+    "cost": {
+     "cache_read": 0.1,
+     "cache_write": 2.5,
+     "input": 2,
+     "output": 10
+    },
+    "family": "claude-sonnet"
+   },
+   "claude-sonnet-5-6": {
     "cost": {
      "cache_read": 0.1,
      "cache_write": 2.5,
